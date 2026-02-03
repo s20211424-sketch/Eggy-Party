@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Eggy Party 3D Run</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&display=swap');
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #87CEEB;
+            font-family: 'Fredoka One', cursive;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #game-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* UI Overlay */
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        #score-board {
+            padding: 20px;
+            color: white;
+            font-size: 24px;
+            text-shadow: 2px 2px 0 #000;
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        /* Touch Controls */
+        #mobile-controls {
+            display: none; /* Hidden on desktop by default, logic handles show */
+            width: 100%;
+            height: 100%;
+            pointer-events: auto;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        .joystick-area {
+            position: absolute;
+            bottom: 50px;
+            left: 50px;
+            width: 150px;
+            height: 150px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+        }
+
+        #joystick-knob {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 50px;
+            height: 50px;
+            background: rgba(255, 255, 255, 0.8);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+        }
+
+        #jump-btn {
+            position: absolute;
+            bottom: 60px;
+            right: 40px;
+            width: 90px;
+            height: 90px;
+            background: #FF69B4;
+            border-radius: 50%;
+            border: 4px solid white;
+            color: white;
+            font-size: 24px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 6px 0 #C71585;
+            cursor: pointer;
+            pointer-events: auto;
+        }
+
+        #jump-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #C71585;
+        }
+
+        /* Start/End Screens */
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 191, 255, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 10;
+            pointer-events: auto;
+            backdrop-filter: blur(5px);
+        }
+
+        h1 {
+            font-size: 50px;
+            color: #FFD700;
+            text-shadow: 4px 4px 0 #FF69B4;
+            margin: 0;
+            text-align: center;
+        }
+
+        .btn {
+            background: #FFD700;
+            color: #C71585;
+            border: 4px solid white;
+            padding: 15px 50px;
+            font-size: 24px;
+            font-family: 'Fredoka One', cursive;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            box-shadow: 0 8px 0 #DAA520;
+            transition: all 0.1s;
+        }
+
+        .btn:active {
+            transform: translateY(6px);
+            box-shadow: 0 2px 0 #DAA520;
+        }
+
+        .hidden { display: none !important; }
+
+        @media (max-width: 768px) {
+            #mobile-controls { display: block; }
+            h1 { font-size: 36px; }
+        }
+    </style>
+    <!-- Three.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="game-container"></div>
+
+    <div id="ui-layer">
+        <div id="score-board">
+            <div>3D RUN</div>
+            <div id="rank-display">Rank: 1st/4</div>
+        </div>
+
+        <div id="mobile-controls">
+            <div class="joystick-area" id="joystick-zone">
+                <div id="joystick-knob"></div>
+            </div>
+            <div id="jump-btn">JUMP</div>
+        </div>
+    </div>
+
+    <div id="start-screen" class="screen">
+        <h1>EGGY PARTY 3D</h1>
+        <p style="color: white; font-size: 18px; max-width: 600px; text-align: center;">
+            Race against the Bots!<br>
+            Desktop: WASD / Arrows + Space<br>
+            Mobile: Joystick + Jump Button
+        </p>
+        <button class="btn" id="start-btn">START RACE</button>
+    </div>
+
+    <div id="game-over-screen" class="screen hidden">
+        <h1 id="end-title">FINISHED!</h1>
+        <p id="final-rank" style="color:white; font-size: 30px;">You placed 1st</p>
+        <button class="btn" id="restart-btn">RACE AGAIN</button>
+    </div>
+
+    <script>
+        // --- GAME CONFIGURATION ---
+        const COLORS = {
+            eggSkin: 0xFFD700,
+            eggPants: 0xFFFFFF,
+            eggBlush: 0xFF69B4,
+            platform: 0x00BFFF,
+            platformSide: 0x1E90FF,
+            obstacle: 0xFF4500,
+            bgTop: 0x87CEEB,
+            bgBottom: 0xE0FFFF
+        };
+
+        const WORLD_CONFIG = {
+            gravity: 0.015,
+            speed: 0.2,      
+            jumpForce: 0.5,  
+            rotationSpeed: 0.1
+        };
+
+        // --- THREE.JS SETUP ---
+        let scene, camera, renderer;
+        let playerGroup; // Player container 
+        let bots = []; // Array of AI players
+        let platforms = [];
+        let obstacles = [];
+        let clock = new THREE.Clock();
+
+        // Game State
+        let playerVelocity = new THREE.Vector3();
+        let isGrounded = false;
+        let isDead = false;
+        let gameState = 'MENU'; // MENU, PLAYING, END
+        let input = { x: 0, y: 0, jump: false };
+        let cameraOffset = new THREE.Vector3(0, 6, 12); 
+        
+        function init() {
+            // Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(COLORS.bgTop);
+            scene.fog = new THREE.Fog(COLORS.bgTop, 20, 60);
+
+            // Camera
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+            
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.getElementById('game-container').appendChild(renderer.domElement);
+
+            // Lights
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(10, 20, 10);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            scene.add(dirLight);
+
+            createLevel();
+            createCharacters(); // Create Player + Bots
+
+            animate();
+        }
+
+        // --- CHARACTER FACTORY ---
+        function createEggMesh(color) {
+            const group = new THREE.Group();
+            
+            // 1. Body
+            const bodyGeo = new THREE.SphereGeometry(0.5, 32, 32);
+            const bodyMat = new THREE.MeshToonMaterial({ color: color });
+            const body = new THREE.Mesh(bodyGeo, bodyMat);
+            body.castShadow = true;
+            group.add(body);
+
+            // 2. Pants
+            const pantsGeo = new THREE.SphereGeometry(0.51, 32, 32, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+            const pantsMat = new THREE.MeshToonMaterial({ color: COLORS.eggPants });
+            const pants = new THREE.Mesh(pantsGeo, pantsMat);
+            pants.castShadow = true;
+            group.add(pants);
+
+            // 3. Eyes
+            const eyeGeo = new THREE.SphereGeometry(0.05, 16, 16);
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+            const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+            leftEye.position.set(-0.15, 0.1, 0.45);
+            group.add(leftEye);
+            const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+            rightEye.position.set(0.15, 0.1, 0.45);
+            group.add(rightEye);
+
+            // 4. Limbs
+            const limbGeo = new THREE.SphereGeometry(0.12, 16, 16);
+            const limbMat = new THREE.MeshToonMaterial({ color: color });
+            
+            const leftArm = new THREE.Mesh(limbGeo, limbMat);
+            leftArm.position.set(-0.55, 0, 0);
+            leftArm.name = "leftArm";
+            group.add(leftArm);
+
+            const rightArm = new THREE.Mesh(limbGeo, limbMat);
+            rightArm.position.set(0.55, 0, 0);
+            rightArm.name = "rightArm";
+            group.add(rightArm);
+
+            const legMat = new THREE.MeshToonMaterial({ color: COLORS.eggPants });
+            const leftLeg = new THREE.Mesh(limbGeo, legMat);
+            leftLeg.position.set(-0.2, -0.5, 0);
+            leftLeg.name = "leftLeg";
+            group.add(leftLeg);
+
+            const rightLeg = new THREE.Mesh(limbGeo, legMat);
+            rightLeg.position.set(0.2, -0.5, 0);
+            rightLeg.name = "rightLeg";
+            group.add(rightLeg);
+
+            return group;
+        }
+
+        function createCharacters() {
+            // Player
+            playerGroup = createEggMesh(COLORS.eggSkin);
+            playerGroup.position.set(0, 5, 0);
+            
+            // Player specific Antenna
+            const stemGeo = new THREE.CylinderGeometry(0.02, 0.02, 0.2);
+            const stem = new THREE.Mesh(stemGeo, new THREE.MeshToonMaterial({color: COLORS.eggSkin}));
+            stem.position.set(0, 0.6, 0);
+            playerGroup.add(stem);
+            const ballGeo = new THREE.SphereGeometry(0.08, 16, 16);
+            const ball = new THREE.Mesh(ballGeo, new THREE.MeshToonMaterial({color: COLORS.eggSkin}));
+            ball.position.set(0, 0.7, 0);
+            playerGroup.add(ball);
+
+            scene.add(playerGroup);
+
+            // Bots
+            const botConfigs = [
+                { color: 0x9370DB, x: -2 }, // Purple
+                { color: 0x32CD32, x: 2 },  // Green
+                { color: 0x1E90FF, x: -4 }  // Blue
+            ];
+
+            botConfigs.forEach(cfg => {
+                const botMesh = createEggMesh(cfg.color);
+                botMesh.position.set(cfg.x, 5, 0);
+                scene.add(botMesh);
+                
+                bots.push({
+                    mesh: botMesh,
+                    velocity: new THREE.Vector3(),
+                    speed: WORLD_CONFIG.speed * (0.9 + Math.random() * 0.2), // Random speed variation
+                    jumpTimer: 0,
+                    isGrounded: false,
+                    startX: cfg.x,
+                    finished: false
+                });
+            });
+        }
+
+        // --- LEVEL GENERATION ---
+        function createLevel() {
+            // Materials
+            const platformMatTop = new THREE.MeshToonMaterial({ color: COLORS.platform });
+            const platformMatSide = new THREE.MeshToonMaterial({ color: COLORS.platformSide });
+            
+            function createPlatform(x, y, z, w, h, d, type = 'static') {
+                const geo = new THREE.BoxGeometry(w, h, d);
+                const mesh = new THREE.Mesh(geo, [
+                    platformMatSide, platformMatSide, // x
+                    platformMatTop, platformMatSide, // y (Top is index 2)
+                    platformMatSide, platformMatSide  // z
+                ]);
+                mesh.position.set(x, y, z);
+                mesh.receiveShadow = true;
+                scene.add(mesh);
+                platforms.push({ mesh, w, h, d, type });
+                return mesh;
+            }
+
+            // Start Area
+            createPlatform(0, 0, 0, 12, 1, 10);
+
+            let zPos = -10;
+            // Section 1: Simple Jumps
+            for(let i=0; i<5; i++) {
+                zPos -= 6;
+                createPlatform(0, 0, zPos, 8, 1, 4);
+            }
+
+            // Section 2: Moving Obstacles
+            zPos -= 6;
+            createPlatform(0, 0, zPos - 10, 8, 1, 20); 
+            
+            const hammerPivot1 = createHammer(0, 1, zPos - 5);
+            const hammerPivot2 = createHammer(0, 1, zPos - 15);
+            obstacles.push(hammerPivot1, hammerPivot2);
+
+            zPos -= 25;
+
+            // Section 3: Split paths
+            createPlatform(-3, 0, zPos - 5, 3, 1, 10);
+            createPlatform(3, 1, zPos - 5, 3, 1, 10);
+
+            zPos -= 15;
+
+            // Section 4: Gaps
+            createPlatform(0, 0, zPos - 5, 4, 1, 2);
+            createPlatform(0, 0, zPos - 10, 4, 1, 2);
+            createPlatform(0, 0, zPos - 15, 4, 1, 2);
+
+            zPos -= 25;
+            
+            // Finish Line
+            createPlatform(0, 0, zPos - 10, 15, 1, 10);
+            
+            // Banner
+            const bannerGeo = new THREE.BoxGeometry(6, 1, 0.1);
+            const bannerMat = new THREE.MeshStandardMaterial({color: 0xFFD700});
+            const banner = new THREE.Mesh(bannerGeo, bannerMat);
+            banner.position.set(0, 3.5, zPos - 10);
+            scene.add(banner);
+        }
+
+        function createHammer(x, y, z) {
+            const group = new THREE.Group();
+            group.position.set(x, y, z);
+            const postGeo = new THREE.CylinderGeometry(0.2, 0.2, 2);
+            const post = new THREE.Mesh(postGeo, new THREE.MeshStandardMaterial({color:0x888888}));
+            group.add(post);
+            const armGeo = new THREE.BoxGeometry(6, 0.2, 0.2);
+            const arm = new THREE.Mesh(armGeo, new THREE.MeshStandardMaterial({color:0xFF4500}));
+            arm.position.y = 0.5;
+            group.add(arm);
+            scene.add(group);
+            return group;
+        }
+
+        // --- PHYSICS ---
+
+        function resolveCollision(entityPos, entityVel, isPlayer) {
+            let grounded = false;
+            const entityBottom = entityPos.y - 0.5;
+            
+            for (let p of platforms) {
+                const halfW = p.w / 2;
+                const halfH = p.h / 2;
+                const halfD = p.d / 2;
+                
+                if (entityPos.x >= p.mesh.position.x - halfW && 
+                    entityPos.x <= p.mesh.position.x + halfW &&
+                    entityPos.z >= p.mesh.position.z - halfD &&
+                    entityPos.z <= p.mesh.position.z + halfD) {
+                    
+                    if (entityVel.y <= 0 && 
+                        entityBottom <= p.mesh.position.y + halfH && 
+                        entityBottom >= p.mesh.position.y - halfH) {
+                        
+                        entityPos.y = p.mesh.position.y + halfH + 0.5;
+                        entityVel.y = 0;
+                        grounded = true;
+                    }
+                }
+            }
+            return grounded;
+        }
+
+        function updatePlayerPhysics() {
+            if (isDead || gameState !== 'PLAYING') return;
+
+            // Movement
+            playerVelocity.x = input.x * WORLD_CONFIG.speed;
+            playerVelocity.z = input.y * WORLD_CONFIG.speed; 
+            playerVelocity.y -= WORLD_CONFIG.gravity;
+
+            playerGroup.position.add(playerVelocity);
+
+            // Collision
+            isGrounded = resolveCollision(playerGroup.position, playerVelocity, true);
+
+            // Jump
+            if (input.jump && isGrounded) {
+                playerVelocity.y = WORLD_CONFIG.jumpForce;
+                isGrounded = false;
+                playerGroup.scale.set(0.8, 1.2, 0.8);
+            }
+            playerGroup.scale.lerp(new THREE.Vector3(1,1,1), 0.1);
+
+            // Fall
+            if (playerGroup.position.y < -10) respawnPlayer();
+
+            // Finish
+            if (playerGroup.position.z < -90) winGame();
+        }
+
+        function updateBotPhysics() {
+            if (gameState !== 'PLAYING') return;
+
+            bots.forEach(bot => {
+                if (bot.finished) return;
+
+                // AI Logic: Move forward constantly
+                bot.velocity.z = -bot.speed;
+                bot.velocity.y -= WORLD_CONFIG.gravity;
+
+                // Simple Gap Avoidance / Jumping Logic
+                // Raycast-ish: Check if there is platform ahead
+                let gapAhead = true;
+                const lookAheadZ = bot.mesh.position.z - 3; // Look 3 units ahead
+                
+                // Very simple ground check at lookAhead position
+                for (let p of platforms) {
+                    const halfW = p.w / 2;
+                    const halfD = p.d / 2;
+                    if (bot.mesh.position.x >= p.mesh.position.x - halfW &&
+                        bot.mesh.position.x <= p.mesh.position.x + halfW &&
+                        lookAheadZ >= p.mesh.position.z - halfD &&
+                        lookAheadZ <= p.mesh.position.z + halfD) {
+                        gapAhead = false; // Found ground
+                    }
+                }
+
+                // If gap ahead and grounded, JUMP
+                if (gapAhead && bot.isGrounded) {
+                    bot.velocity.y = WORLD_CONFIG.jumpForce;
+                    bot.isGrounded = false;
+                }
+
+                // Apply Velocity
+                bot.mesh.position.add(bot.velocity);
+
+                // Collision
+                bot.isGrounded = resolveCollision(bot.mesh.position, bot.velocity, false);
+
+                // Respawn if fell
+                if (bot.mesh.position.y < -10) {
+                    bot.mesh.position.set(bot.startX, 5, playerGroup.position.z + 5); // Respawn slightly behind player to keep race tight
+                    bot.velocity.set(0,0,0);
+                }
+
+                // Finish
+                if (bot.mesh.position.z < -90) {
+                    bot.finished = true;
+                }
+
+                // Animate Legs
+                const time = Date.now() * 0.02;
+                const leftLeg = bot.mesh.getObjectByName('leftLeg');
+                const rightLeg = bot.mesh.getObjectByName('rightLeg');
+                if(leftLeg) leftLeg.position.z = Math.sin(time) * 0.2;
+                if(rightLeg) rightLeg.position.z = Math.cos(time) * 0.2;
+            });
+        }
+
+        function updateAnimations() {
+            // Rotate player based on movement
+            if (Math.abs(input.x) > 0.1 || Math.abs(input.y) > 0.1) {
+                playerGroup.rotation.y = Math.atan2(input.x, input.y);
+                const time = Date.now() * 0.015;
+                const leftLeg = playerGroup.getObjectByName('leftLeg');
+                const rightLeg = playerGroup.getObjectByName('rightLeg');
+                if (leftLeg) leftLeg.position.z = Math.sin(time) * 0.2;
+                if (rightLeg) rightLeg.position.z = Math.cos(time) * 0.2;
+            }
+
+            // Obstacles
+            obstacles.forEach(ob => {
+                ob.rotation.y += 0.05;
+                const dist = playerGroup.position.distanceTo(ob.position);
+                if (dist < 2.5) {
+                    playerVelocity.y = 0.3;
+                    playerVelocity.z = 0.3; // Knockback
+                }
+            });
+        }
+
+        function updateCamera() {
+            const targetPos = playerGroup.position.clone().add(cameraOffset);
+            camera.position.lerp(targetPos, 0.1);
+            camera.lookAt(playerGroup.position);
+        }
+
+        function updateRank() {
+            let rank = 1;
+            bots.forEach(bot => {
+                if (bot.mesh.position.z < playerGroup.position.z) {
+                    rank++;
+                }
+            });
+            document.getElementById('rank-display').innerText = `Rank: ${rank}${getSuffix(rank)}/4`;
+        }
+
+        function getSuffix(n) { return (n==1)?'st':(n==2)?'nd':(n==3)?'rd':'th'; }
+
+        function respawnPlayer() {
+            playerGroup.position.set(0, 5, 0);
+            playerVelocity.set(0, 0, 0);
+        }
+
+        function winGame() {
+            gameState = 'END';
+            document.getElementById('game-over-screen').classList.remove('hidden');
+            let rank = 1;
+            bots.forEach(bot => { if (bot.mesh.position.z < playerGroup.position.z || bot.finished) rank++; });
+            document.getElementById('final-rank').innerText = `You placed ${rank}${getSuffix(rank)}!`;
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            if (gameState === 'PLAYING') {
+                updatePlayerPhysics();
+                updateBotPhysics();
+                updateAnimations();
+                updateCamera();
+                updateRank();
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        // --- INPUTS ---
+        const keys = {};
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (e.code === 'Space') input.jump = true;
+        });
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+            if (e.code === 'Space') input.jump = false;
+            updateInputVector();
+        });
+
+        function updateInputVector() {
+            input.x = 0;
+            input.y = 0; 
+            if (keys['ArrowUp'] || keys['KeyW']) input.y = -1;
+            if (keys['ArrowDown'] || keys['KeyS']) input.y = 1;
+            if (keys['ArrowLeft'] || keys['KeyA']) input.x = -1;
+            if (keys['ArrowRight'] || keys['KeyD']) input.x = 1;
+        }
+
+        // Joystick
+        const joystickZone = document.getElementById('joystick-zone');
+        const joystickKnob = document.getElementById('joystick-knob');
+        let joyTouchId = null;
+
+        joystickZone.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.changedTouches[0];
+            joyTouchId = touch.identifier;
+            updateJoystick(touch.clientX, touch.clientY);
+        });
+
+        joystickZone.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            for(let i=0; i<e.changedTouches.length; i++) {
+                if(e.changedTouches[i].identifier === joyTouchId) {
+                    updateJoystick(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
+                }
+            }
+        });
+
+        joystickZone.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            joystickKnob.style.transform = `translate(-50%, -50%)`;
+            input.x = 0; input.y = 0;
+        });
+
+        function updateJoystick(clientX, clientY) {
+            const rect = joystickZone.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+            const maxDist = 50;
+            let dx = clientX - centerX;
+            let dy = clientY - centerY;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            if (dist > maxDist) {
+                dx = (dx / dist) * maxDist;
+                dy = (dy / dist) * maxDist;
+            }
+            joystickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+            input.x = dx / maxDist;
+            input.y = dy / maxDist;
+        }
+
+        const jumpBtn = document.getElementById('jump-btn');
+        jumpBtn.addEventListener('touchstart', (e) => { e.preventDefault(); input.jump = true; });
+        jumpBtn.addEventListener('touchend', (e) => { e.preventDefault(); input.jump = false; });
+
+        setInterval(() => { if(Object.keys(keys).length > 0) updateInputVector(); }, 16);
+
+        document.getElementById('start-btn').addEventListener('click', () => {
+            document.getElementById('start-screen').classList.add('hidden');
+            gameState = 'PLAYING';
+        });
+
+        document.getElementById('restart-btn').addEventListener('click', () => {
+            document.getElementById('game-over-screen').classList.add('hidden');
+            respawnPlayer();
+            // Reset bots
+            bots.forEach(b => {
+                b.mesh.position.set(b.startX, 5, 0);
+                b.finished = false;
+            });
+            gameState = 'PLAYING';
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        init();
+    </script>
+</body>
+</html>
